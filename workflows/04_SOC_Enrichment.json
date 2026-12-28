@@ -45,7 +45,7 @@
         -288
       ],
       "parameters": {
-        "jsCode": "// TICachePivot \u2014 collapse cache rows to per-source hit flags (single item)\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source);\nconst g = (s) => { const r = rows.find(x => x.source === s); return (r && r.result) ? 'hit' : null; };\nreturn [{ json: { cache_vt_ip: g('virustotal_ip'), cache_abuse: g('abuseipdb'), cache_file: g('virustotal_file'), cache_url: g('virustotal_url') } }];"
+        "jsCode": "// TICachePivot — collapse cache rows to per-source hit flags (single item)\nconst rows = $input.all().map(i => i.json).filter(r => r && r.source);\nconst g = (s) => { const r = rows.find(x => x.source === s); return (r && r.result) ? 'hit' : null; };\nreturn [{ json: { cache_vt_ip: g('virustotal_ip'), cache_abuse: g('abuseipdb'), cache_file: g('virustotal_file'), cache_url: g('virustotal_url') } }];"
       },
       "typeVersion": 2
     },
@@ -62,7 +62,7 @@
           "number": [],
           "string": [
             {
-              "value1": "={{ $json.cache_vt_ip }}",
+              "value1": "={{ $('TICachePivot').first().json.cache_vt_ip }}",
               "operation": "isEmpty"
             }
           ],
@@ -144,7 +144,7 @@
           "number": [],
           "string": [
             {
-              "value1": "={{ $json.cache_abuse }}",
+              "value1": "={{ $('TICachePivot').first().json.cache_abuse }}",
               "operation": "isEmpty"
             }
           ],
@@ -249,7 +249,7 @@
           "number": [],
           "string": [
             {
-              "value1": "={{ $json.cache_file }}",
+              "value1": "={{ $('TICachePivot').first().json.cache_file }}",
               "operation": "isEmpty"
             }
           ],
@@ -353,7 +353,7 @@
           "number": [],
           "string": [
             {
-              "value1": "={{ $json.cache_url }}",
+              "value1": "={{ $('TICachePivot').first().json.cache_url }}",
               "operation": "isEmpty"
             }
           ],
@@ -431,7 +431,7 @@
         -224
       ],
       "parameters": {
-        "jsCode": "// TIMerge \u2014 cache-aware TI (fresh ?? cached ?? UNKNOWN)\nconst ctx = $('EnrichmentTrigger').first().json;\nconst rows = {};\ntry { $('TICacheRead').all().forEach(i => { rows[i.json.source] = i.json; }); } catch (e) {}\nfunction pick(nodeName, source) {\n  try {\n    const j = $(nodeName).first().json;\n    if (j && j.data) return { v: j, from: 'live', at: new Date().toISOString() };\n  } catch (e) {}\n  try {\n    const r = rows[source];\n    if (r && r.result) return { v: r.result, from: 'cache', at: r.fetched_at };\n  } catch (e) {}\n  return { v: null, from: 'none', at: null };\n}\nfunction vtStats(body) { try { const s = body.data.attributes.last_analysis_stats; return { malicious: s.malicious || 0, suspicious: s.suspicious || 0, harmless: s.harmless || 0 }; } catch (e) { return 'UNKNOWN'; } }\nfunction abStats(body) { try { const d = body.data; return { confidence: d.abuseConfidenceScore, country: d.countryCode, reports: d.totalReports }; } catch (e) { return 'UNKNOWN'; } }\n\nfunction pickRaw(nodeName, source, probe) {\n  try { const j = $(nodeName).first().json; if (j && !j.error && (probe(j))) return { v: j, from: 'live' }; } catch (e) {}\n  try { const r = rows[source]; if (r && r.result && probe(r.result)) return { v: r.result, from: 'cache' }; } catch (e) {}\n  return { v: null, from: 'none' };\n}\nfunction urlhausInfo(b) {\n  try {\n    const u = (b || {});\n    const tags = Array.isArray(u.tags) ? u.tags.join(' ') : '';\n    const threat = u.threat || 'unknown';\n    let status = u.url_status || 'unknown';\n    // Surface a confirmed threat verdict inside url_status so the existing\n    // downstream keyword guard (/malware|phish/ on url_status) counts true\n    // threats. Pure online/offline without a threat verdict keeps its plain\n    // status and scores 0 (partial credit deferred to workflow 01 owner).\n    const sig = (/malware|phish/i.test(String(threat)) ? String(threat).toLowerCase() : (/malware|phish/i.test(tags) ? (tags.match(/malware|phish\\w*/i) || [''])[0].toLowerCase() : ''));\n    if (u.query_status === 'ok' && sig && status !== 'unknown') status = status + ':' + sig;\n    return { url_status: status, query_status: u.query_status || 'unknown', threat: String(threat) };\n  } catch (e) { return 'UNKNOWN'; } }\nfunction otxInfo(b) { try { return { pulses: (((b || {}).pulse_info || {}).count) || 0 }; } catch (e) { return 'UNKNOWN'; } }\nconst p_urlhaus = pickRaw('TI_URLhaus', 'urlhaus', function (j) { return j.query_status; });\nconst p_otx = pickRaw('TI_OTX', 'otx_ip', function (j) { return j.pulse_info || j.base_indicator; });\nconst p_ip = pick('TI_VirusTotal', 'virustotal_ip');\nconst p_ab = pick('TI_AbuseIPDB', 'abuseipdb');\nconst p_vf = pick('TI_VTFile', 'virustotal_file');\nconst p_u = pick('TI_URL', 'virustotal_url');\nconst vtInfo = vtStats(p_ip.v), abInfo = abStats(p_ab.v), vfInfo = vtStats(p_vf.v), urlInfo = vtStats(p_u.v);\nconst ti = [{ indicator: ctx.src_ip, type: 'ipv4', sources: { virustotal: vtInfo, abuseipdb: abInfo, otx: otxInfo(p_otx.v) }, cached: (p_ip.from === 'cache' || p_ab.from === 'cache'), checked_at: new Date().toISOString() }];\nconst _h = ((ctx.observables || {}).hash) || '';\nif (_h) ti.push({ indicator: _h, type: 'file_hash', sources: { virustotal: vfInfo }, cached: (p_vf.from === 'cache'), checked_at: p_vf.at || new Date().toISOString() });\nconst _urls = (((ctx.observables || {}).urls) || []);\nif (_urls.length) ti.push({ indicator: _urls[0], type: 'url', sources: { virustotal: urlInfo, urlhaus: urlhausInfo(p_urlhaus.v) }, cached: (p_u.from === 'cache'), checked_at: p_u.at || new Date().toISOString() });\nreturn [{ json: Object.assign({}, ctx, { threat_intel: ti }) }];"
+        "jsCode": "// TIMerge — cache-aware TI (fresh ?? cached ?? UNKNOWN)\nconst ctx = $('EnrichmentTrigger').first().json;\nconst rows = {};\ntry { $('TICacheRead').all().forEach(i => { rows[i.json.source] = i.json; }); } catch (e) {}\nfunction pick(nodeName, source) {\n  try {\n    const j = $(nodeName).first().json;\n    if (j && j.data) return { v: j, from: 'live', at: new Date().toISOString() };\n  } catch (e) {}\n  try {\n    const r = rows[source];\n    if (r && r.result) return { v: r.result, from: 'cache', at: r.fetched_at };\n  } catch (e) {}\n  return { v: null, from: 'none', at: null };\n}\nfunction vtStats(body) { try { const s = body.data.attributes.last_analysis_stats; return { malicious: s.malicious || 0, suspicious: s.suspicious || 0, harmless: s.harmless || 0 }; } catch (e) { return 'UNKNOWN'; } }\nfunction abStats(body) { try { const d = body.data; return { confidence: d.abuseConfidenceScore, country: d.countryCode, reports: d.totalReports }; } catch (e) { return 'UNKNOWN'; } }\n\nfunction pickRaw(nodeName, source, probe) {\n  try { const j = $(nodeName).first().json; if (j && !j.error && (probe(j))) return { v: j, from: 'live' }; } catch (e) {}\n  try { const r = rows[source]; if (r && r.result && probe(r.result)) return { v: r.result, from: 'cache' }; } catch (e) {}\n  return { v: null, from: 'none' };\n}\nfunction urlhausInfo(b) {\n  try {\n    const u = (b || {});\n    const tags = Array.isArray(u.tags) ? u.tags.join(' ') : '';\n    const threat = u.threat || 'unknown';\n    let status = u.url_status || 'unknown';\n    // Surface a confirmed threat verdict inside url_status so the existing\n    // downstream keyword guard (/malware|phish/ on url_status) counts true\n    // threats. Pure online/offline without a threat verdict keeps its plain\n    // status and scores 0 (partial credit deferred to workflow 01 owner).\n    const sig = (/malware|phish/i.test(String(threat)) ? String(threat).toLowerCase() : (/malware|phish/i.test(tags) ? (tags.match(/malware|phish\\w*/i) || [''])[0].toLowerCase() : ''));\n    if (u.query_status === 'ok' && sig && status !== 'unknown') status = status + ':' + sig;\n    return { url_status: status, query_status: u.query_status || 'unknown', threat: String(threat) };\n  } catch (e) { return 'UNKNOWN'; } }\nfunction otxInfo(b) { try { return { pulses: (((b || {}).pulse_info || {}).count) || 0 }; } catch (e) { return 'UNKNOWN'; } }\nconst p_urlhaus = pickRaw('TI_URLhaus', 'urlhaus', function (j) { return j.query_status; });\nconst p_otx = pickRaw('TI_OTX', 'otx_ip', function (j) { return j.pulse_info || j.base_indicator; });\nconst p_ip = pick('TI_VirusTotal', 'virustotal_ip');\nconst p_ab = pick('TI_AbuseIPDB', 'abuseipdb');\nconst p_vf = pick('TI_VTFile', 'virustotal_file');\nconst p_u = pick('TI_URL', 'virustotal_url');\nconst vtInfo = vtStats(p_ip.v), abInfo = abStats(p_ab.v), vfInfo = vtStats(p_vf.v), urlInfo = vtStats(p_u.v);\nconst ti = [{ indicator: ctx.src_ip, type: 'ipv4', sources: { virustotal: vtInfo, abuseipdb: abInfo, otx: otxInfo(p_otx.v) }, cached: (p_ip.from === 'cache' || p_ab.from === 'cache'), checked_at: new Date().toISOString() }];\nconst _h = ((ctx.observables || {}).hash) || '';\nif (_h) ti.push({ indicator: _h, type: 'file_hash', sources: { virustotal: vfInfo }, cached: (p_vf.from === 'cache'), checked_at: p_vf.at || new Date().toISOString() });\nconst _urls = (((ctx.observables || {}).urls) || []);\nif (_urls.length) ti.push({ indicator: _urls[0], type: 'url', sources: { virustotal: urlInfo, urlhaus: urlhausInfo(p_urlhaus.v) }, cached: (p_u.from === 'cache'), checked_at: p_u.at || new Date().toISOString() });\nreturn [{ json: Object.assign({}, ctx, { threat_intel: ti }) }];"
       },
       "typeVersion": 2
     },
@@ -466,7 +466,7 @@
         -224
       ],
       "parameters": {
-        "jsCode": "// AttachRelatedTI \u2014 merge cached verdicts for related IPs (no new quota)\nconst main = $('TIMerge').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.indicator);\nconst related_ti = rows.map(r => {\n  let res = r.result;\n  if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { res = null; } }\n  let v = 'UNKNOWN';\n  try { const s = res.data.attributes.last_analysis_stats; v = { malicious: s.malicious || 0, suspicious: s.suspicious || 0 }; } catch (e) {}\n  return { indicator: r.indicator, virustotal: v };\n});\nreturn [{ json: Object.assign({}, main, { related_ti: related_ti }) }];"
+        "jsCode": "// AttachRelatedTI — merge cached verdicts for related IPs (no new quota)\nconst main = $('TIMerge').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.indicator);\nconst related_ti = rows.map(r => {\n  let res = r.result;\n  if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { res = null; } }\n  let v = 'UNKNOWN';\n  try { const s = res.data.attributes.last_analysis_stats; v = { malicious: s.malicious || 0, suspicious: s.suspicious || 0 }; } catch (e) {}\n  return { indicator: r.indicator, virustotal: v };\n});\nreturn [{ json: Object.assign({}, main, { related_ti: related_ti }) }];"
       },
       "typeVersion": 2
     },
@@ -552,7 +552,7 @@
         900
       ],
       "parameters": {
-        "jsCode": "// PrepOTX \u2014 sql-safe bundle for cache write\nconst j = $input.first().json || {};\nconst ip = String(($('EnrichmentTrigger').first().json.src_ip) || '');\nif (!ip || (j && j.error) || !(j.pulse_info || j.base_indicator)) return [{ json: { indicator_q: '', result_b64: '' } }];\nconst indicator_q = ip.replace(/'/g, \"''\");\nreturn [{ json: { indicator: ip, indicator_q: indicator_q, result_b64: Buffer.from(JSON.stringify(j)).toString('base64') } }];"
+        "jsCode": "// PrepOTX — sql-safe bundle for cache write\nconst j = $input.first().json || {};\nconst ip = String(($('EnrichmentTrigger').first().json.src_ip) || '');\nif (!ip || (j && j.error) || !(j.pulse_info || j.base_indicator)) return [{ json: { indicator_q: '', result_b64: '' } }];\nconst indicator_q = ip.replace(/'/g, \"''\");\nreturn [{ json: { indicator: ip, indicator_q: indicator_q, result_b64: Buffer.from(JSON.stringify(j)).toString('base64') } }];"
       },
       "typeVersion": 2
     },
@@ -670,7 +670,7 @@
         1100
       ],
       "parameters": {
-        "jsCode": "// PrepURLhaus \u2014 sql-safe bundle for cache write\nconst j = $input.first().json || {};\nconst url = String(((($('EnrichmentTrigger').first().json.observables || {}).urls) || [''])[0]);\nif (!url || (j && j.error) || !j.query_status || j.query_status === 'http_post_expected') return [{ json: { indicator_q: '', result_b64: '' } }];\nconst indicator_q = url.replace(/'/g, \"''\");\nreturn [{ json: { indicator: url, indicator_q: indicator_q, result_b64: Buffer.from(JSON.stringify(j)).toString('base64') } }];"
+        "jsCode": "// PrepURLhaus — sql-safe bundle for cache write\nconst j = $input.first().json || {};\nconst url = String(((($('EnrichmentTrigger').first().json.observables || {}).urls) || [''])[0]);\nif (!url || (j && j.error) || !j.query_status || j.query_status === 'http_post_expected') return [{ json: { indicator_q: '', result_b64: '' } }];\nconst indicator_q = url.replace(/'/g, \"''\");\nreturn [{ json: { indicator: url, indicator_q: indicator_q, result_b64: Buffer.from(JSON.stringify(j)).toString('base64') } }];"
       },
       "typeVersion": 2
     },
@@ -704,7 +704,7 @@
         900
       ],
       "parameters": {
-        "jsCode": "// RestoreItem \u2014 HTTP error nodes (continueRegularOutput) replace the flow item with {error};\n// restore the original alert item so downstream (IFs/TIMerge) keeps rule_level, observables, etc.\nreturn [{ json: $('EnrichmentTrigger').first().json }];"
+        "jsCode": "// RestoreOTX — restore original alert item merged with cache hit flags from TICachePivot\nconst base = $('EnrichmentTrigger').first().json || {};\nlet cacheFlags = {};\ntry { cacheFlags = $('TICachePivot').first().json || {}; } catch (e) {}\nreturn [{ json: { ...base, ...cacheFlags } }];"
       },
       "typeVersion": 2
     },
@@ -730,7 +730,7 @@
         -128
       ],
       "parameters": {
-        "jsCode": "// SanitizeInput \u2014 producer-side SQL escaping (F3 fix, mirrors 01 qx pattern).\n// Derives *_q twins with single-quotes doubled (SQL escape for a literal\n// quote). null/undefined -> '' (matches n8n empty rendering). Downstream\n// Postgres nodes MUST use the twins, never the raw fields.\n// Originals pass through untouched (TI lookups keep full fidelity).\nconst t = $('EnrichmentTrigger').first().json;\nfunction qx(v) { return (v === null || v === undefined) ? '' : String(v).replace(/'/g, \"''\"); }\nconst obs = (t.observables && typeof t.observables === 'object') ? t.observables : {};\nconst urls = Array.isArray(obs.urls) ? obs.urls : [];\nconst out = Object.assign({}, t, {\n  src_ip_q: qx(t.src_ip),\n  agent_name_q: qx(t.agent_name),\n  dst_user_q: qx(t.dst_user),\n  timestamp_q: qx(t.timestamp),\n  hash_q: qx(obs.hash || ''),\n  url_q: qx(urls[0] || '')\n});\nreturn [{ json: out }];"
+        "jsCode": "// SanitizeInput — producer-side SQL escaping (F3 fix, mirrors 01 qx pattern).\n// Derives *_q twins with single-quotes doubled (SQL escape for a literal\n// quote). null/undefined -> '' (matches n8n empty rendering). Downstream\n// Postgres nodes MUST use the twins, never the raw fields.\n// Originals pass through untouched (TI lookups keep full fidelity).\nconst t = $('EnrichmentTrigger').first().json;\nfunction qx(v) { return (v === null || v === undefined) ? '' : String(v).replace(/'/g, \"''\"); }\nconst obs = (t.observables && typeof t.observables === 'object') ? t.observables : {};\nconst urls = Array.isArray(obs.urls) ? obs.urls : [];\nconst out = Object.assign({}, t, {\n  src_ip_q: qx(t.src_ip),\n  agent_name_q: qx(t.agent_name),\n  dst_user_q: qx(t.dst_user),\n  timestamp_q: qx(t.timestamp),\n  hash_q: qx(obs.hash || ''),\n  url_q: qx(urls[0] || '')\n});\nreturn [{ json: out }];"
       },
       "typeVersion": 2
     }
@@ -995,7 +995,7 @@
       "main": [
         [
           {
-            "node": "TI_OTX",
+            "node": "IF_OTXIP",
             "type": "main",
             "index": 0
           }
@@ -1084,7 +1084,43 @@
       "main": [
         [
           {
+            "node": "IF_HasURLhaus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF_HasURLhaus": {
+      "main": [
+        [
+          {
             "node": "TI_URLhaus",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TICacheRead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF_OTXIP": {
+      "main": [
+        [
+          {
+            "node": "TI_OTX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF_CVTIP",
             "type": "main",
             "index": 0
           }

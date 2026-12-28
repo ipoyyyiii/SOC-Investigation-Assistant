@@ -83,8 +83,10 @@
         0
       ],
       "parameters": {
-        "query": "SELECT analyst FROM analyst_tokens WHERE token = '{{ $json.headers[\"x-analyst-token\"] }}' AND active = true;",
-        "options": {},
+        "query": "SELECT analyst FROM analyst_tokens WHERE token = $1 AND active = true;",
+        "options": {
+          "queryReplacement": "={{ [ String(($json.headers && $json.headers['x-analyst-token']) || '') ] }}"
+        },
         "operation": "executeQuery"
       },
       "credentials": {

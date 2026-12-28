@@ -50,21 +50,21 @@
 <group name="local,webattack,">
   <rule id="100013" level="10">
     <if_sid>31100</if_sid>
-    <match><match>union select|union%20select|%27%20or%20|%27%20OR%20|' or '|or 1=1|1%3D1|information_schema|sleep\(|benchmark\(</match></match>
+    <regex type="pcre2">union select|union%20select|%27%20or%20|%27%20OR%20|' or '|or 1=1|1%3D1|information_schema|sleep\(|benchmark\(</regex>
     <description>SQL injection attempt in web request.</description>
     <group>web,attack,</group>
     <mitre><id>T1190</id></mitre>
   </rule>
   <rule id="100014" level="10">
     <if_sid>31100</if_sid>
-    <match>\.\./\.\./|%2e%2e%2f|/etc/passwd|/etc/shadow|boot.ini</match>
+    <regex type="pcre2">\.\./\.\./|%2e%2e%2f|/etc/passwd|/etc/shadow|boot\.ini</regex>
     <description>Local file inclusion / path traversal attempt.</description>
     <group>web,attack,</group>
     <mitre><id>T1190</id></mitre>
   </rule>
   <rule id="100015" level="10">
     <if_sid>31100</if_sid>
-    <match>;cat |;cat%20|%3bcat|;id|%3bid|;whoami|;ls|&&|/bin/sh|;ping </match>
+    <regex type="pcre2">;cat |;cat%20|%3bcat|;id|%3bid|;whoami|;ls|&amp;&amp;|/bin/sh|;ping </regex>
     <description>Command injection attempt in web request.</description>
     <group>web,attack,</group>
     <mitre><id>T1190</id></mitre>

@@ -49,7 +49,7 @@ The repo JSONs contain placeholders, not secrets. Recreate in the n8n UI:
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /webhook/soc-ingest` | alert intake (headers `X-SOC-Key`, `X-SOC-TS`) |
+| `POST /webhook/soc-alert` | alert intake (headers `X-SOC-Key`, `X-SOC-TS`) |
 | `POST /webhook/soc-autoclose` | manual/auto close sweep (header `X-SOC-Key`) |
 | `GET /webhook/soc-report?incident_id=...` | full report page |
 | `POST /webhook/soc-decision` | analyst decision (ingest key + analyst token) |
